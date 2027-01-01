@@ -69,7 +69,7 @@ class SitePages
             $suffixes[] = self::CITY_SUFFIXES['cuma']['tr']; // Eski /en/x-cuma-saati adresleri
         }
 
-        return '[a-z\-]+('.implode('|', $suffixes).')';
+        return '[a-z0-9\-]+('.implode('|', $suffixes).')';
     }
 
     private static function prefix(string $locale): string

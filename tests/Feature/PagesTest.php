@@ -83,14 +83,19 @@ class PagesTest extends TestCase
             ->assertSee('hreflang="en" href="https://cumayanekadarkaldi.com/en/van-iftar-time"', false);
         $this->get('/rehber/yok')->assertNotFound();
         $this->get('/atlantis-namaz-vakitleri')->assertNotFound();
+        $this->get('/kocaeli-atlantis-namaz-vakitleri')->assertNotFound();
+        $this->get('/kocaeli-gebze-iftar-vakti')->assertNotFound();
+        $this->get('/en/kocaeli-gebze-prayer-times')->assertNotFound();
+        $this->get('/widget/kocaeli-gebze')->assertNotFound();
+        $this->getJson('/api/v1/times?city=kocaeli-gebze')->assertNotFound();
     }
 
     public function test_sitemap_is_valid_and_complete(): void
     {
         $xml = simplexml_load_string($this->get('/sitemap.xml')->assertOk()->getContent());
 
-        // (ana sayfa + 3 liste + 81x3 il) x 2 dil + 4 sayfa + 6 rehber
-        $this->assertCount((1 + 3 + 243) * 2 + 10, $xml->url);
+        // (ana sayfa + 3 liste + 81x3 il) x 2 dil + 4 sayfa + 6 rehber + 788 ilçe
+        $this->assertCount((1 + 3 + 243) * 2 + 10 + 788, $xml->url);
         $this->assertSame('https://cumayanekadarkaldi.com', (string) $xml->url[0]->loc);
     }
 

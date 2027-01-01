@@ -256,8 +256,33 @@ class PrayerTimeService
         ];
     }
 
+    /** İlçe anahtarı "kocaeli-gebze" biçimindedir. @return array{key: string, province: string, name: string, id: int}|null */
+    public function getDistrict(string $key): ?array
+    {
+        [$province, $slug] = array_pad(explode('-', $key, 2), 2, '');
+        $district = config('districts')[$province][$slug] ?? null;
+
+        return $district ? ['key' => $key, 'province' => $province] + $district : null;
+    }
+
+    /** @return array<string, string> İlin ilçeleri: anahtar => ad */
+    public function getDistricts(string $province): array
+    {
+        $districts = [];
+
+        foreach (config('districts')[$province] ?? [] as $slug => $district) {
+            $districts["{$province}-{$slug}"] = $district['name'];
+        }
+
+        return $districts;
+    }
+
     public function normalizeCity(string $city): string
     {
+        if ($this->getDistrict($city)) {
+            return $city;
+        }
+
         $normalized = mb_strtolower(trim($city), 'UTF-8');
         $normalized = str_replace(['ı', 'ğ', 'ü', 'ş', 'ö', 'ç', 'İ', 'Ğ', 'Ü', 'Ş', 'Ö', 'Ç'], 
                                   ['i', 'g', 'u', 's', 'o', 'c', 'i', 'g', 'u', 's', 'o', 'c'], 
@@ -292,7 +317,7 @@ class PrayerTimeService
         $normalized = $this->normalizeCity($city);
         $ids = $this->getCityIds();
         
-        return $ids[$normalized] ?? null;
+        return $ids[$normalized] ?? $this->getDistrict($normalized)['id'] ?? null;
     }
 
     /** İki kaynak da Diyanet vakitlerini aynı ilçe numaralarıyla verir; ilki olmazsa ikincisi denenir. */

@@ -16,6 +16,7 @@
 
 @include('partials.times-table', ['heading' => __('messages.next_30_days'), 'rows' => $weeklyTimes])
 @include('partials.city-links')
+@include('partials.districts')
 
 <div class="card">
     <h2 style="font-size: 1.25rem;">{{ __('messages.other_cities') }}</h2>

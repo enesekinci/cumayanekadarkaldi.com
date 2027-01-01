@@ -43,6 +43,7 @@ tests/Feature/FridayTimeTest.php
 | `GET /en` | Ana sayfa (EN) |
 | `GET /en/{city}-friday-time` | Şehir sayfası (EN) |
 | `GET /{city}-namaz-vakitleri`, `/en/{city}-prayer-times` | Namaz vakitleri ve geri sayım |
+| `GET /{il}-{ilce}-namaz-vakitleri` | İlçe sayfası (yalnızca TR; iftar ve cuma saati aynı sayfada) |
 | `GET /{city}-iftar-vakti`, `/en/{city}-iftar-time` | İftar ve Ramazan imsakiyesi |
 | `GET /namaz-vakitleri`, `/iftar-vakitleri`, `/cuma-saatleri` | Ziyaretçinin ilinin vakitleri ve il listesi |
 | `GET /dini-gunler`, `/kible-yonu`, `/rehber/{slug}` | Bilgi sayfaları (yalnızca TR) |
@@ -55,6 +56,9 @@ tests/Feature/FridayTimeTest.php
 
 ## Her Yıl Güncellenecekler
 `config/site.php` içindeki `ramadan` ve `holy_days` tarihleri Diyanet takvimine göre yıllık girilir (şu an yalnızca 2027).
+
+## İlçeler
+`config/districts.php` Diyanet listesinden `php artisan districts:sync` ile üretilir; elle değiştirilmez. Kaynakta hatalı yazılan adlar komuttaki `NAME_FIXES` ile düzeltilir.
 
 ## Cache Stratejisi
 - Günler `prayer_days_v2_{city}` anahtarında tarih bazlı saklanır; 10 günden az veri kalınca yenilenir.

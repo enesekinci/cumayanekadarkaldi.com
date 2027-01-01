@@ -84,6 +84,12 @@ class InfoController extends Controller
             }
         }
 
+        foreach (array_keys($prayerTimes->getCityMapping()) as $city) {
+            foreach (array_keys($prayerTimes->getDistricts($city)) as $district) {
+                $groups[] = ['tr' => SitePages::city('namaz', $district, 'tr')];
+            }
+        }
+
         foreach (['/dini-gunler', '/kible-yonu', '/rehber', '/ucretsiz-api'] as $path) {
             $groups[] = ['tr' => $path];
         }

@@ -43,6 +43,11 @@ class FridayController extends Controller
     public function city(Request $request)
     {
         [$type, $city] = SitePages::parseCitySlug($request->route('citySlug')) ?? abort(404);
+
+        if ($type === 'namaz' && app()->getLocale() === 'tr' && $district = $this->prayerTimeService->getDistrict($city)) {
+            return $this->districtView($district);
+        }
+
         $city = $this->visitorCity->validCity($city) ?? abort(404);
 
         return $this->cityView($type, $city, [
@@ -64,6 +69,32 @@ class FridayController extends Controller
             'pageDescription' => __('messages.hub_description', ['title' => $title]),
             'alternates' => SitePages::alternates(fn (string $locale) => SitePages::hub($type, $locale)),
         ]);
+    }
+
+    /** @param array{key: string, province: string, name: string, id: int} $district */
+    private function districtView(array $district)
+    {
+        $days = $this->prayerTimeService->getWeeklyTimes($district['key']);
+        $provinceToday = $this->prayerTimeService->getWeeklyTimes($district['province'])[0] ?? null;
+
+        // Vakit yokken 503: arama motoru boş sayfayı kaydetmesin.
+        return response()->view('district', [
+            'cityPage' => true,
+            'city' => $district['name'],
+            'districtKey' => $district['key'],
+            'normalizedCity' => $district['province'],
+            'province' => $this->prayerTimeService->formatCityName($district['province']),
+            'weeklyTimes' => array_slice($days, 0, 30),
+            'maghribDiff' => $days && $provinceToday
+                ? (int) Carbon::parse($provinceToday['maghrib'])->diffInMinutes(Carbon::parse($days[0]['maghrib']))
+                : null,
+            'nextFriday' => $this->prayerTimeService->getNextFridayDateTime($district['key']),
+            'period' => $this->prayerTimeService->getCurrentPeriod($district['key']),
+            'isRamadan' => IslamicCalendar::isRamadan(),
+            'districts' => $this->prayerTimeService->getDistricts($district['province']),
+            'cities' => $this->prayerTimeService->getCityMapping(),
+            'pickerAction' => SitePages::hub('namaz'),
+        ], $days ? 200 : 503);
     }
 
     private function cityView(string $type, string $city, array $extra)
@@ -90,7 +121,10 @@ class FridayController extends Controller
         }
 
         if ($type === 'namaz') {
-            return view('prayer', $data + ['period' => $this->prayerTimeService->getCurrentPeriod($city)]);
+            return view('prayer', $data + [
+                'period' => $this->prayerTimeService->getCurrentPeriod($city),
+                'districts' => app()->getLocale() === 'tr' ? $this->prayerTimeService->getDistricts($city) : [],
+            ]);
         }
 
         $ramadan = IslamicCalendar::upcomingRamadan();
