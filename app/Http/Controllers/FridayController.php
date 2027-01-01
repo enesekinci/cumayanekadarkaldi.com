@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Services\CityLocator;
 use App\Services\LocationService;
 use App\Services\PrayerTimeService;
+use App\Support\IslamicCalendar;
+use App\Support\SitePages;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
@@ -28,52 +30,76 @@ class FridayController extends Controller
             Cookie::queue('city', $selected, 60 * 24 * 30);
         }
 
-        $normalizedCity = $this->prayerTimeService->normalizeCity($city);
-        $formattedCity = $this->prayerTimeService->formatCityName($city);
-        $fridayTime = $this->prayerTimeService->getFridayTime($city);
+        $now = Carbon::now('Europe/Istanbul');
+        $days = $this->prayerTimeService->getWeeklyTimes($city);
         $nextFriday = $this->prayerTimeService->getNextFridayDateTime($city);
-        $weeklyTimes = $this->prayerTimeService->getWeeklyTimes($city);
 
         return view('home', [
-            'city' => $formattedCity,
-            'normalizedCity' => $normalizedCity,
-            'fridayTime' => $fridayTime,
-            'nextFriday' => $nextFriday,
-            'weeklyTimes' => $weeklyTimes,
+            'city' => $this->prayerTimeService->formatCityName($city),
+            'normalizedCity' => $city,
+            // Cuma günü vakit girene kadar cuma öne çıkar, sonra sıradaki vakte geçilir.
+            'friday' => $nextFriday?->isSameDay($now) && $nextFriday->gt($now) ? $nextFriday : null,
+            'period' => $this->prayerTimeService->getCurrentPeriod($city),
+            'isRamadan' => IslamicCalendar::isRamadan(),
+            'holyDay' => IslamicCalendar::nextHolyDay(),
+            'days' => $days,
             'cities' => $this->prayerTimeService->getCityMapping(),
-            'isFriday' => Carbon::now('Europe/Istanbul')->isFriday(),
             'autoLocate' => ! $selected && ! $remembered,
             'cityPoints' => $this->cityLocator->points(),
             'maxDistance' => CityLocator::MAX_DISTANCE_KM,
-            'locale' => app()->getLocale(),
+            'alternates' => SitePages::alternates(SitePages::home(...)),
         ]);
     }
 
     public function city(Request $request)
     {
-        $citySlug = $request->route('citySlug');
-        $citySlug = str_replace(['-cuma-saati', '-friday-time'], '', $citySlug);
-        $normalizedCity = $this->prayerTimeService->normalizeCity($citySlug);
+        [$type, $city] = SitePages::parseCitySlug($request->route('citySlug')) ?? abort(404);
+        $city = $this->validCity($city) ?? abort(404);
 
-        if (!$this->prayerTimeService->isValidCity($citySlug)) {
-            abort(404);
-        }
+        $days = $this->prayerTimeService->getWeeklyTimes($city);
+        $nextFriday = $this->prayerTimeService->getNextFridayDateTime($city);
 
-        $formattedCity = $this->prayerTimeService->formatCityName($citySlug);
-        $fridayTime = $this->prayerTimeService->getFridayTime($citySlug);
-        $nextFriday = $this->prayerTimeService->getNextFridayDateTime($citySlug);
-        $weeklyTimes = $this->prayerTimeService->getWeeklyTimes($citySlug);
-        $schemaDate = $nextFriday?->toIso8601String();
-
-        return view('city', [
-            'city' => $formattedCity,
-            'normalizedCity' => $normalizedCity,
-            'fridayTime' => $fridayTime,
+        $data = [
+            'type' => $type,
+            'city' => $this->prayerTimeService->formatCityName($city),
+            'normalizedCity' => $city,
+            'fridayTime' => $nextFriday?->format('H:i'),
             'nextFriday' => $nextFriday,
-            'schemaDate' => $schemaDate,
-            'weeklyTimes' => $weeklyTimes,
+            'schemaDate' => $nextFriday?->toIso8601String(),
+            'weeklyTimes' => array_slice($days, 0, 30),
             'cities' => $this->prayerTimeService->getCityMapping(),
             'locale' => app()->getLocale(),
+            'isRamadan' => IslamicCalendar::isRamadan(),
+            'alternates' => SitePages::alternates(fn (string $locale) => SitePages::city($type, $city, $locale)),
+        ];
+
+        if ($type === 'cuma') {
+            return view('city', $data);
+        }
+
+        if ($type === 'namaz') {
+            return view('prayer', $data + ['period' => $this->prayerTimeService->getCurrentPeriod($city)]);
+        }
+
+        $ramadan = IslamicCalendar::upcomingRamadan();
+
+        return view('iftar', $data + [
+            'iftar' => $this->prayerTimeService->getNextIftar($city),
+            'ramadanStart' => $ramadan ? Carbon::parse($ramadan['start']) : null,
+            'ramadanDays' => $ramadan
+                ? array_values(array_filter($days, fn (array $day) => $day['date'] >= $ramadan['start'] && $day['date'] <= $ramadan['end']))
+                : [],
+        ]);
+    }
+
+    public function hub(Request $request)
+    {
+        $type = $request->route()->defaults['type'];
+
+        return view('hub', [
+            'type' => $type,
+            'cities' => $this->prayerTimeService->getCityMapping(),
+            'alternates' => SitePages::alternates(fn (string $locale) => SitePages::hub($type, $locale)),
         ]);
     }
 
@@ -87,7 +113,7 @@ class FridayController extends Controller
 
         $fridayTime = $this->prayerTimeService->getFridayTime($city);
         $nextFriday = $this->prayerTimeService->getNextFridayDateTime($city);
-        $weeklyTimes = $this->prayerTimeService->getWeeklyTimes($city);
+        $weeklyTimes = array_slice($this->prayerTimeService->getWeeklyTimes($city), 0, 31);
 
         if (! $nextFriday) {
             return response()->json(['error' => 'times_unavailable'], 503, ['Retry-After' => 300]);

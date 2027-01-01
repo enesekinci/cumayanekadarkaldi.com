@@ -1,3 +1,10 @@
+@php
+    use App\Support\SitePages;
+    $locale = app()->getLocale();
+    // Yalnızca Türkçe olan sayfalarda $alternates gelmez; İngilizce bağlantısı ana sayfaya gider.
+    $seoPaths = $alternates ?? ['tr' => '/'.ltrim(request()->path(), '/')];
+    $canonical = SitePages::absolute($seoPaths[$locale] ?? $seoPaths['tr']);
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
@@ -9,7 +16,17 @@
     
     <title>@yield('title', __('messages.site_title'))</title>
     
-    <link rel="canonical" href="{{ url()->current() }}">
+    <link rel="canonical" href="{{ $canonical }}">
+    @if(count($seoPaths) > 1)
+        @foreach($seoPaths as $lang => $path)
+            <link rel="alternate" hreflang="{{ $lang }}" href="{{ SitePages::absolute($path) }}">
+        @endforeach
+        <link rel="alternate" hreflang="x-default" href="{{ SitePages::absolute($seoPaths['tr']) }}">
+    @endif
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="@yield('title', __('messages.site_title'))">
+    <meta property="og:description" content="@yield('meta_description', __('messages.meta_description_default'))">
+    <meta property="og:url" content="{{ $canonical }}">
 
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2221381624853619"
          crossorigin="anonymous"></script>
@@ -47,11 +64,72 @@
             padding: 2rem 0;
         }
         
-        header h1 {
+        header .site-name {
+            font-weight: 700;
+            text-decoration: none;
             font-size: 1.75rem;
             color: var(--primary-dark);
         }
         
+        .site-nav {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.25rem 1rem;
+            margin-top: 1rem;
+        }
+
+        .site-nav a {
+            padding: 0.5rem 0.25rem;
+            color: var(--primary);
+            font-weight: 500;
+            text-decoration: none;
+            border-bottom: 2px solid transparent;
+        }
+
+        .site-nav a:hover,
+        .site-nav a[aria-current] {
+            border-color: var(--accent);
+        }
+
+        .times-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .times-grid div {
+            padding: 0.625rem 0.25rem;
+            border-radius: 0.5rem;
+            background: #f0fdfa;
+            font-size: 0.8125rem;
+        }
+
+        .times-grid strong {
+            display: block;
+            font-size: 1.125rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .times-grid .active {
+            background: var(--primary);
+            color: white;
+        }
+
+        .text-card {
+            text-align: left;
+        }
+
+        .text-card h1 { font-size: 1.75rem; line-height: 1.25; margin-bottom: 0.75rem; color: var(--primary-dark); }
+        .text-card h2 { font-size: 1.25rem; margin: 1.5rem 0 0.5rem; }
+        .text-card p, .text-card ul, .text-card ol { margin-bottom: 0.75rem; }
+        .text-card ul, .text-card ol { padding-left: 1.5rem; }
+        .text-card a { color: var(--primary); }
+        .text-card pre { overflow-x: auto; padding: 1rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.5rem; font-size: 0.8125rem; margin-bottom: 0.75rem; }
+        .text-card label { display: block; margin-bottom: 0.75rem; }
+        .text-card input { display: block; width: 100%; max-width: 260px; padding: 0.625rem; font-size: 1rem; border: 2px solid #ccfbf1; border-radius: 0.5rem; }
+
         header p {
             color: #5c706e;
             margin-top: 0.5rem;
@@ -257,7 +335,12 @@
         }
         
         @media (max-width: 640px) {
+            .container { padding: 1rem; }
+            header { padding: 0.5rem 0 1.25rem; }
+            header .site-name { font-size: 1.25rem; }
             .time-display { font-size: 3rem; }
+            .times-grid { grid-template-columns: repeat(3, 1fr); }
+            .card { padding: 1.5rem 1rem; }
             .countdown { font-size: 1.75rem; }
             .cities-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
             .prayer-table { font-size: 0.75rem; }
@@ -268,28 +351,30 @@
 <body>
     <div class="container">
         <header>
-            <h1>🕌 {{ __('messages.site_title') }}</h1>
+            <a class="site-name" href="{{ SitePages::home() }}">🕌 {{ __('messages.site_title') }}</a>
             <p>{{ __('messages.site_tagline') }}</p>
+            @php
+                $menu = [
+                    SitePages::hub('namaz') => __('messages.menu_namaz'),
+                    SitePages::hub('iftar') => __('messages.menu_iftar'),
+                    SitePages::hub('cuma') => __('messages.menu_cuma'),
+                ];
+                if ($locale === 'tr') {
+                    $menu += [
+                        '/dini-gunler' => __('messages.menu_holy_days'),
+                        '/kible-yonu' => __('messages.menu_qibla'),
+                        '/rehber' => __('messages.menu_guides'),
+                    ];
+                }
+            @endphp
+            <nav class="site-nav" aria-label="{{ __('messages.menu') }}">
+                @foreach($menu as $path => $label)
+                    <a href="{{ $path }}" @if('/'.request()->path() === $path) aria-current="page" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
             <div class="lang-switcher">
-                @php
-                    $currentPath = request()->path();
-                    $segments = explode('/', ltrim($currentPath, '/'));
-                    $firstSegment = $segments[0] ?? '';
-                    $isLocaleRoute = in_array($firstSegment, ['tr','en'], true);
-                    
-                    // Remove locale prefix if exists
-                    $pathWithoutLocale = $isLocaleRoute ? implode('/', array_slice($segments, 1)) : $currentPath;
-                    $pathWithoutLocale = ltrim($pathWithoutLocale, '/');
-                    
-                    // Convert suffix based on locale
-                    $trPath = str_replace('-friday-time', '-cuma-saati', $pathWithoutLocale);
-                    $enPath = str_replace('-cuma-saati', '-friday-time', $pathWithoutLocale);
-                    
-                    $trUrl = $trPath ? url('/' . $trPath) : url('/');
-                    $enUrl = $enPath ? url('/en/' . $enPath) : url('/en');
-                @endphp
-                <a href="{{ $trUrl }}" class="{{ app()->getLocale() === 'tr' ? 'active' : '' }}">{{ __('messages.lang_tr') }}</a>
-                <a href="{{ $enUrl }}" class="{{ app()->getLocale() === 'en' ? 'active' : '' }}">{{ __('messages.lang_en') }}</a>
+                <a href="{{ $seoPaths['tr'] }}" hreflang="tr" class="{{ $locale === 'tr' ? 'active' : '' }}">{{ __('messages.lang_tr') }}</a>
+                <a href="{{ $seoPaths['en'] ?? '/en' }}" hreflang="en" class="{{ $locale === 'en' ? 'active' : '' }}">{{ __('messages.lang_en') }}</a>
             </div>
         </header>
         
@@ -299,6 +384,9 @@
         
         <footer>
             <p>{!! __('messages.data_source') !!}</p>
+            @if($locale === 'tr')
+                <p><a href="/ucretsiz-api" style="color: var(--primary);">{{ __('messages.menu_api') }}</a></p>
+            @endif
             <p>{!! __('messages.copyright', ['year' => date('Y')]) !!}</p>
         </footer>
     </div>

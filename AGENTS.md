@@ -1,14 +1,14 @@
 # cumayanekadarkaldi.com
 
 ## Proje Özeti
-Kullanıcının konumuna göre cuma namazı saatini (Dhuhr) gösteren, SEO odaklı, ultra hızlı bir Laravel uygulaması.
+Kullanıcının iline göre sıradaki vakte, iftara ve cumaya kalan süreyi gösteren, SEO odaklı Laravel uygulaması. Ana sayfada cuma günü vakit girene kadar cuma, diğer zamanlarda sıradaki vakit öne çıkar.
 
 ## Teknik Stack
 - **Framework:** Laravel 13 (PHP 8.3)
 - **DB:** SQLite (cache + migrations)
 - **Rendering:** Blade SSR (minimal JS)
 - **API:** Diyanet vakitleri: ezanvakti.imsakiyem.com, yedek ezanvakti.emushaf.net
-- **Cache:** Laravel Cache (30 günlük veri)
+- **Cache:** Laravel Cache (75 günlük veri)
 - **i18n:** Laravel Localization (TR / EN)
 
 ## Dosya Yapısı
@@ -41,12 +41,22 @@ tests/Feature/FridayTimeTest.php
 | `GET /{city}-cuma-saati` | Şehir sayfası (TR) |
 | `GET /en` | Ana sayfa (EN) |
 | `GET /en/{city}-friday-time` | Şehir sayfası (EN) |
+| `GET /{city}-namaz-vakitleri`, `/en/{city}-prayer-times` | Namaz vakitleri ve geri sayım |
+| `GET /{city}-iftar-vakti`, `/en/{city}-iftar-time` | İftar ve Ramazan imsakiyesi |
+| `GET /namaz-vakitleri`, `/iftar-vakitleri`, `/cuma-saatleri` | İl listeleri |
+| `GET /dini-gunler`, `/kible-yonu`, `/rehber/{slug}` | Bilgi sayfaları (yalnızca TR) |
+| `GET /ucretsiz-api` | Genel API belgesi |
+| `GET /api/v1/times?city=&days=`, `/api/v1/cities` | Genel API (dakikada 60 istek, atıf şartlı) |
+| `GET /sitemap.xml` | Site haritası |
 | `GET /api/friday-time?city={city}` | JSON API |
 | `GET /widget/{city}` | Embed widget (TR) |
 | `GET /en/widget/{city}` | Embed widget (EN) |
 
+## Her Yıl Güncellenecekler
+`config/site.php` içindeki `ramadan` ve `holy_days` tarihleri Diyanet takvimine göre yıllık girilir (şu an yalnızca 2027).
+
 ## Cache Stratejisi
-- Günler `prayer_days_{city}` anahtarında tarih bazlı saklanır; 10 günden az veri kalınca yenilenir.
+- Günler `prayer_days_v2_{city}` anahtarında tarih bazlı saklanır; 10 günden az veri kalınca yenilenir.
 - API hata verirse eldeki günler kullanılır, 5 dakika sonra tekrar denenir. Boş yanıt saklanmaz.
 
 ## Konum Tespiti
@@ -70,7 +80,7 @@ tests/Feature/FridayTimeTest.php
 Şehir sayfalarında otomatik embed kodu ve önizleme bulunur.
 
 ## Haftalık Vakitler
-Her şehir sayfasında o ayın tüm günlerine ait namaz vakitleri tablo halinde gösterilir. Bugünün satırı sarıyla vurgulanır.
+Şehir sayfalarında önümüzdeki 30 günün namaz vakitleri tablo halinde gösterilir. Bugünün satırı sarıyla vurgulanır.
 
 ## Geliştirme Komutları
 ```bash

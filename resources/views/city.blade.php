@@ -6,7 +6,7 @@
 
 @section('meta_description', $fridayTime 
     ? __('messages.today_friday_time_is', ['city' => $city, 'time' => $fridayTime])
-    : $city . ' ' . strtolower(__('messages.friday_prayer_time')) . ' ve ' . strtolower(__('messages.time_remaining')) . '. ')
+    : __('messages.friday_prayer_time_for', ['city' => $city]))
 
 @push('schema')
 @if($fridayTime && $schemaDate)
@@ -51,9 +51,7 @@
         <div class="time-display">{{ $fridayTime }}</div>
         <div class="time-label">{{ __('messages.prayer_time_for', ['city' => $city]) }}</div>
         
-        <div class="countdown" id="countdown" data-target="{{ $nextFriday?->toIso8601String() }}">
-            --:--:--
-        </div>
+        @include('partials.countdown', ['target' => $nextFriday, 'done' => __('messages.friday_time_arrived')])
         <div class="countdown-label">{{ __('messages.time_remaining_for', ['city' => $city]) }}</div>
     @else
         <p style="color: #dc2626; margin-top: 1rem;">{{ __('messages.unable_to_fetch') }}</p>
@@ -72,39 +70,9 @@
     </form>
 </div>
 
-@if(!empty($weeklyTimes))
-<div class="card">
-    <h2 style="font-size: 1.25rem; margin-bottom: 1rem;">{{ __('messages.weekly_prayer_times') }}</h2>
-    <div style="overflow-x: auto;">
-        <table class="prayer-table">
-            <thead>
-                <tr>
-                    <th>{{ __('messages.day') }}</th>
-                    <th>{{ __('messages.imsak') }}</th>
-                    <th>{{ __('messages.sunrise') }}</th>
-                    <th>{{ __('messages.dhuhr') }}</th>
-                    <th>{{ __('messages.asr') }}</th>
-                    <th>{{ __('messages.maghrib') }}</th>
-                    <th>{{ __('messages.isha') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($weeklyTimes as $day)
-                    <tr class="{{ \Carbon\Carbon::today('Europe/Istanbul')->toDateString() === $day['date'] ? 'highlight' : '' }}">
-                        <td>{{ $day['day_name'] }}</td>
-                        <td>{{ $day['imsak'] }}</td>
-                        <td>{{ $day['sunrise'] }}</td>
-                        <td><strong>{{ $day['dhuhr'] }}</strong></td>
-                        <td>{{ $day['asr'] }}</td>
-                        <td>{{ $day['maghrib'] }}</td>
-                        <td>{{ $day['isha'] }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-</div>
-@endif
+@include('partials.times-table', ['heading' => __('messages.weekly_prayer_times'), 'rows' => $weeklyTimes])
+
+@include('partials.city-links')
 
 <div class="card">
     <h2 style="font-size: 1.25rem; margin-bottom: 1rem;">{{ __('messages.widget_title', ['city' => $city]) }}</h2>
@@ -144,43 +112,6 @@
 
 @push('scripts')
 <script>
-(function() {
-    const el = document.getElementById('countdown');
-    if (!el) return;
-    
-    const target = new Date(el.dataset.target);
-    const fridayArrived = @json(__('messages.friday_time_arrived'));
-    
-    function update() {
-        const now = new Date();
-        let diff = target - now;
-        
-        if (diff < 0) {
-            el.textContent = fridayArrived;
-            return;
-        }
-        
-        const days = Math.floor(diff / 86400000);
-        diff %= 86400000;
-        const hours = Math.floor(diff / 3600000);
-        diff %= 3600000;
-        const minutes = Math.floor(diff / 60000);
-        diff %= 60000;
-        const seconds = Math.floor(diff / 1000);
-        
-        const parts = [];
-        if (days > 0) parts.push(days + 'g');
-        parts.push(String(hours).padStart(2, '0'));
-        parts.push(String(minutes).padStart(2, '0'));
-        parts.push(String(seconds).padStart(2, '0'));
-        
-        el.textContent = parts.join(':');
-    }
-    
-    update();
-    setInterval(update, 1000);
-})();
-
 function copyEmbed() {
     const ta = document.getElementById('embedCode');
     ta.select();

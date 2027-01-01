@@ -54,7 +54,7 @@ class FridayTimeTest extends TestCase
         Cache::flush();
         
         $this->getJson('/api/friday-time?city=ankara');
-        $this->assertTrue(Cache::has('prayer_days_ankara'));
+        $this->assertTrue(Cache::has('prayer_days_v2_ankara'));
         
         $response = $this->getJson('/api/friday-time?city=ankara');
         $response->assertStatus(200);
@@ -107,6 +107,6 @@ class FridayTimeTest extends TestCase
     {
         $response = $this->get('/bursa-cuma-saati');
         $response->assertStatus(200);
-        $response->assertSee('Haftalık Namaz Vakitleri');
+        $response->assertSee('30 Günlük Namaz Vakitleri');
     }
 }

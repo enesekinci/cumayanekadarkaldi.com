@@ -16,6 +16,8 @@ class PrayerTimeService
 
     private const REFRESH_WHEN_DAYS_LEFT = 10;
 
+    private const FETCH_DAYS = 75; // Ramazan imsakiyesi önceden görünsün
+
     private const RETRY_AFTER = 300; // API hata verirse 5 dakika tekrar deneme
 
     private const FRIDAY_DISPLAY_MINUTES = 60; // Vakit girince bu süre "geldi" yazar, sonra haftaya geçer
@@ -34,6 +36,46 @@ class PrayerTimeService
 
             if ($friday->isFriday() && $friday->copy()->addMinutes(self::FRIDAY_DISPLAY_MINUTES)->gte($now)) {
                 return $friday;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * İçinde bulunulan vakit ve sıradaki vakit. Güneş doğduktan öğleye kadar
+     * farz namaz vakti olmadığı için "current" boş döner.
+     *
+     * @return array{current: ?string, next: string, at: Carbon}|null
+     */
+    public function getCurrentPeriod(string $city): ?array
+    {
+        $now = Carbon::now(self::TIMEZONE);
+        $current = 'isha'; // İmsaktan önce yatsı vakti sürer
+
+        foreach (array_slice($this->getWeeklyTimes($city), 0, 2) as $day) {
+            foreach (['imsak', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as $name) {
+                $at = Carbon::parse($day['date'].' '.$day[$name], self::TIMEZONE);
+
+                if ($at->gt($now)) {
+                    return ['current' => $current === 'sunrise' ? null : $current, 'next' => $name, 'at' => $at];
+                }
+
+                $current = $name;
+            }
+        }
+
+        return null;
+    }
+
+    /** Sıradaki iftar (akşam ezanı) */
+    public function getNextIftar(string $city): ?Carbon
+    {
+        foreach ($this->getWeeklyTimes($city) as $day) {
+            $at = Carbon::parse($day['date'].' '.$day['maghrib'], self::TIMEZONE);
+
+            if ($at->isFuture()) {
+                return $at;
             }
         }
 
@@ -70,7 +112,7 @@ class PrayerTimeService
      */
     private function getStoredDays(string $city): array
     {
-        $cacheKey = "prayer_days_{$city}";
+        $cacheKey = "prayer_days_v2_{$city}";
         $stored = Cache::get($cacheKey, []);
         $today = Carbon::today(self::TIMEZONE);
         $neededUntil = $today->copy()->addDays(self::REFRESH_WHEN_DAYS_LEFT)->toDateString();
@@ -262,7 +304,7 @@ class PrayerTimeService
         $sources = [
             'imsakiyem' => fn (): array => $this->parseImsakiyem($this->request(
                 "https://ezanvakti.imsakiyem.com/api/prayer-times/{$cityId}/range",
-                ['startDate' => $today->toDateString(), 'endDate' => $today->copy()->addDays(30)->toDateString()],
+                ['startDate' => $today->toDateString(), 'endDate' => $today->copy()->addDays(self::FETCH_DAYS)->toDateString()],
             )),
             'emushaf' => fn (): array => $this->parseEmushaf($this->request(
                 "https://ezanvakti.emushaf.net/vakitler/{$cityId}",
