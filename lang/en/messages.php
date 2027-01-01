@@ -6,6 +6,7 @@ return [
     'friday_prayer_time' => 'Friday Prayer Time',
     'friday_prayer' => 'Friday Prayer',
     'friday_prayer_time_for' => ':city Friday Prayer Time',
+    'cuma_description' => 'Friday prayer time in :city this week is :time. See the countdown and 30 days of Diyanet prayer times for :city.',
     'today_friday_time_is' => 'This week\'s Friday prayer time in :city: :time.',
     'time_remaining' => 'Time Remaining to Friday',
     'time_remaining_for' => 'Time Remaining to Friday in :city',

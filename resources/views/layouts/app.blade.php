@@ -27,6 +27,12 @@
     <meta property="og:title" content="@yield('title', __('messages.site_title'))">
     <meta property="og:description" content="@yield('meta_description', __('messages.meta_description_default'))">
     <meta property="og:url" content="{{ $canonical }}">
+    <meta property="og:site_name" content="cumayanekadarkaldi.com">
+    <meta property="og:locale" content="{{ $locale === 'en' ? 'en_US' : 'tr_TR' }}">
+    <meta property="og:image" content="{{ SitePages::absolute('/og.png') }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
 
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2221381624853619"
          crossorigin="anonymous"></script>

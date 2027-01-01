@@ -70,6 +70,17 @@ class LocationTest extends TestCase
             ->assertSee('/hakkari-iftar-vakti');
     }
 
+    public function test_share_image_description_and_widget_noindex(): void
+    {
+        $this->fakeApis([]);
+
+        $this->assertFileExists(public_path('og.png'));
+        $this->get('/bursa-cuma-saati')
+            ->assertSee('<meta property="og:image" content="https://cumayanekadarkaldi.com/og.png">', false)
+            ->assertSee('30 günlük Diyanet namaz vakitleri');
+        $this->get('/widget/bursa')->assertSee('<meta name="robots" content="noindex">', false);
+    }
+
     public function test_city_page_keeps_its_own_city_across_tabs(): void
     {
         $this->fakeApis([]);

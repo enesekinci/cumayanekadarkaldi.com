@@ -5,7 +5,7 @@
     : $city . ' ' . __('messages.friday_prayer_time') . ' | ' . __('messages.site_title')))
 
 @section('meta_description', $pageDescription ?? ($fridayTime 
-    ? __('messages.today_friday_time_is', ['city' => $city, 'time' => $fridayTime])
+    ? __('messages.cuma_description', ['city' => $city, 'time' => $fridayTime])
     : __('messages.friday_prayer_time_for', ['city' => $city])))
 
 @push('schema')
