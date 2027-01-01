@@ -3,10 +3,18 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class FridayTimeTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::fake(['ezanvakti.imsakiyem.com/*' => Http::response($this->imsakiyemDays(now('Europe/Istanbul')->toDateString(), 31))]);
+    }
+
     public function test_home_page_loads(): void
     {
         $response = $this->get('/');
@@ -46,7 +54,7 @@ class FridayTimeTest extends TestCase
         Cache::flush();
         
         $this->getJson('/api/friday-time?city=ankara');
-        $this->assertTrue(Cache::has('weekly_times_ankara'));
+        $this->assertTrue(Cache::has('prayer_days_ankara'));
         
         $response = $this->getJson('/api/friday-time?city=ankara');
         $response->assertStatus(200);

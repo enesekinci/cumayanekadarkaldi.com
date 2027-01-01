@@ -10,7 +10,6 @@
     <title>@yield('title', __('messages.site_title'))</title>
     
     <link rel="canonical" href="{{ url()->current() }}">
-    <link rel="preconnect" href="https://api.aladhan.com">
 
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2221381624853619"
          crossorigin="anonymous"></script>

@@ -6,62 +6,98 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class PrayerTimeService
 {
-    private const CACHE_TTL = 86400; // 24 hours
-    private const FALLBACK_CITY = 'Istanbul';
+    private const TIMEZONE = 'Europe/Istanbul';
+
+    private const CACHE_TTL = 3888000; // 45 gün; vakitler değişmez, süre yalnızca temizlik için
+
+    private const REFRESH_WHEN_DAYS_LEFT = 10;
+
+    private const RETRY_AFTER = 300; // API hata verirse 5 dakika tekrar deneme
+
+    private const FRIDAY_DISPLAY_MINUTES = 60; // Vakit girince bu süre "geldi" yazar, sonra haftaya geçer
 
     public function getFridayTime(string $city): ?string
     {
-        $weeklyTimes = $this->getWeeklyTimes($city);
-        $nextFriday = $this->getNextFridayDate($city);
+        return $this->getNextFridayDateTime($city)?->format('H:i');
+    }
 
-        foreach ($weeklyTimes as $day) {
-            if ($day['date'] === $nextFriday->toDateString()) {
-                return $day['dhuhr'];
+    public function getNextFridayDateTime(string $city): ?Carbon
+    {
+        $now = Carbon::now(self::TIMEZONE);
+
+        foreach ($this->getWeeklyTimes($city) as $day) {
+            $friday = Carbon::parse($day['date'].' '.$day['dhuhr'], self::TIMEZONE);
+
+            if ($friday->isFriday() && $friday->copy()->addMinutes(self::FRIDAY_DISPLAY_MINUTES)->gte($now)) {
+                return $friday;
             }
         }
 
         return null;
     }
 
-    public function getNextFridayDateTime(string $city): ?Carbon
-    {
-        $time = $this->getFridayTime($city);
-
-        if (!$time) {
-            return null;
-        }
-
-        $now = Carbon::now('Europe/Istanbul');
-        $friday = $this->getNextFridayDate($city);
-        [$hour, $minute] = explode(':', $time);
-        $friday->setTime((int) $hour, (int) $minute, 0);
-
-        return $friday;
-    }
-
-    private function getNextFridayDate(string $city): Carbon
-    {
-        $now = Carbon::now('Europe/Istanbul');
-        $friday = $now->copy()->next(Carbon::FRIDAY);
-
-        if ($now->isFriday()) {
-            $friday = $now->copy();
-        }
-
-        return $friday;
-    }
-
+    /** Bugünden başlayarak eldeki günlerin vakitleri, tarih sırasıyla. */
     public function getWeeklyTimes(string $city): array
     {
-        $normalizedCity = $this->normalizeCity($city);
-        $cacheKey = "weekly_times_{$normalizedCity}";
+        $city = $this->normalizeCity($city);
 
-        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($normalizedCity) {
-            return $this->fetchWeeklyFromDiyanet($normalizedCity);
-        });
+        if (! $this->getCityId($city)) {
+            return [];
+        }
+
+        $today = Carbon::today(self::TIMEZONE)->toDateString();
+        $days = [];
+
+        foreach ($this->getStoredDays($city) as $date => $times) {
+            if ($date >= $today) {
+                $days[] = [
+                    'date' => $date,
+                    'day_name' => Carbon::parse($date)->locale(app()->getLocale())->translatedFormat('l'),
+                ] + $times;
+            }
+        }
+
+        return $days;
+    }
+
+    /**
+     * Veri bitmeye yaklaşınca yenilenir. API yanıt vermezse eldeki günler
+     * kullanılmaya devam eder; boş yanıt hiçbir zaman saklanmaz.
+     */
+    private function getStoredDays(string $city): array
+    {
+        $cacheKey = "prayer_days_{$city}";
+        $stored = Cache::get($cacheKey, []);
+        $today = Carbon::today(self::TIMEZONE);
+        $neededUntil = $today->copy()->addDays(self::REFRESH_WHEN_DAYS_LEFT)->toDateString();
+
+        $isFresh = isset($stored[$today->toDateString()]) && array_key_last($stored) >= $neededUntil;
+
+        if ($isFresh || Cache::has("{$cacheKey}_retry")) {
+            return $stored;
+        }
+
+        $fetched = $this->fetchDays($city);
+
+        if (! $fetched) {
+            Cache::put("{$cacheKey}_retry", true, self::RETRY_AFTER);
+
+            return $stored;
+        }
+
+        $days = array_filter(
+            array_merge($stored, $fetched),
+            fn (string $date): bool => $date >= $today->toDateString(),
+            ARRAY_FILTER_USE_KEY,
+        );
+        ksort($days);
+        Cache::put($cacheKey, $days, self::CACHE_TTL);
+
+        return $days;
     }
 
     public function getCityMapping(): array
@@ -217,51 +253,95 @@ class PrayerTimeService
         return $ids[$normalized] ?? null;
     }
 
-    private function fetchWeeklyFromDiyanet(string $city): array
+    /** İki kaynak da Diyanet vakitlerini aynı ilçe numaralarıyla verir; ilki olmazsa ikincisi denenir. */
+    private function fetchDays(string $city): array
     {
         $cityId = $this->getCityId($city);
-        
-        if (!$cityId) {
-            Log::error('Diyanet city ID not found', ['city' => $city]);
-            return [];
-        }
+        $today = Carbon::today(self::TIMEZONE);
 
-        try {
-            $response = Http::timeout(15)
-                ->get("https://ezanvakti.imsakiyem.com/api/prayer-times/{$cityId}/monthly");
+        $sources = [
+            'imsakiyem' => fn (): array => $this->parseImsakiyem($this->request(
+                "https://ezanvakti.imsakiyem.com/api/prayer-times/{$cityId}/range",
+                ['startDate' => $today->toDateString(), 'endDate' => $today->copy()->addDays(30)->toDateString()],
+            )),
+            'emushaf' => fn (): array => $this->parseEmushaf($this->request(
+                "https://ezanvakti.emushaf.net/vakitler/{$cityId}",
+            )),
+        ];
 
-            if ($response->successful()) {
-                $data = $response->json();
-                
-                if (!($data['success'] ?? false) || empty($data['data'])) {
-                    Log::warning('Diyanet API empty response', ['city' => $city, 'cityId' => $cityId]);
-                    return [];
+        foreach ($sources as $name => $fetch) {
+            try {
+                $days = $fetch();
+
+                // Bugünü içermeyen yanıt işe yaramaz (ay dönümünde eski ay dönebiliyor).
+                if (isset($days[$today->toDateString()])) {
+                    return $days;
                 }
 
-                $result = [];
-                foreach ($data['data'] as $day) {
-                    $date = Carbon::parse($day['date'])->setTimezone('Europe/Istanbul');
-                    $times = $day['times'] ?? [];
-                    
-                    $result[] = [
-                        'date' => $date->toDateString(),
-                        'day_name' => $date->translatedFormat('l'),
-                        'imsak' => $times['imsak'] ?? '--:--',
-                        'fajr' => $times['imsak'] ?? '--:--',
-                        'sunrise' => $times['gunes'] ?? '--:--',
-                        'dhuhr' => $times['ogle'] ?? '--:--',
-                        'asr' => $times['ikindi'] ?? '--:--',
-                        'maghrib' => $times['aksam'] ?? '--:--',
-                        'isha' => $times['yatsi'] ?? '--:--',
-                    ];
-                }
-
-                return $result;
+                Log::warning('Prayer time source returned no usable days', ['source' => $name, 'city' => $city]);
+            } catch (Throwable $e) {
+                Log::warning('Prayer time source failed', ['source' => $name, 'city' => $city, 'error' => $e->getMessage()]);
             }
-        } catch (\Exception $e) {
-            Log::error('Diyanet API error', ['city' => $city, 'cityId' => $cityId, 'error' => $e->getMessage()]);
         }
+
+        Log::error('All prayer time sources failed', ['city' => $city]);
 
         return [];
+    }
+
+    private function request(string $url, array $query = []): array
+    {
+        return (array) Http::connectTimeout(3)->timeout(8)->acceptJson()->get($url, $query)->throw()->json();
+    }
+
+    private function parseImsakiyem(array $body): array
+    {
+        $days = [];
+
+        foreach ($body['data'] ?? [] as $day) {
+            $times = $day['times'] ?? [];
+            $this->addDay($days, substr($day['date'] ?? '', 0, 10), [
+                $times['imsak'] ?? null, $times['gunes'] ?? null, $times['ogle'] ?? null,
+                $times['ikindi'] ?? null, $times['aksam'] ?? null, $times['yatsi'] ?? null,
+            ]);
+        }
+
+        return $days;
+    }
+
+    private function parseEmushaf(array $body): array
+    {
+        $days = [];
+
+        foreach ($body as $day) {
+            $date = implode('-', array_reverse(explode('.', $day['MiladiTarihKisa'] ?? '')));
+            $this->addDay($days, $date, [
+                $day['Imsak'] ?? null, $day['Gunes'] ?? null, $day['Ogle'] ?? null,
+                $day['Ikindi'] ?? null, $day['Aksam'] ?? null, $day['Yatsi'] ?? null,
+            ]);
+        }
+
+        return $days;
+    }
+
+    /** Eksik ya da bozuk günü atlar. */
+    private function addDay(array &$days, string $date, array $times): void
+    {
+        foreach ($times as $time) {
+            if (! is_string($time) || ! preg_match('/^\d{2}:\d{2}$/', $time)) {
+                return;
+            }
+        }
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return;
+        }
+
+        [$imsak, $sunrise, $dhuhr, $asr, $maghrib, $isha] = $times;
+
+        $days[$date] = [
+            'imsak' => $imsak, 'fajr' => $imsak, 'sunrise' => $sunrise, 'dhuhr' => $dhuhr,
+            'asr' => $asr, 'maghrib' => $maghrib, 'isha' => $isha,
+        ];
     }
 }

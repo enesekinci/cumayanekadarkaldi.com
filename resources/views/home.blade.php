@@ -52,7 +52,7 @@
         <p style="color: #dc2626; margin-top: 1rem;">{{ __('messages.unable_to_fetch_select') }}</p>
     @endif
     
-    <form class="city-form" action="{{ route('home') }}" method="GET">
+    <form class="city-form" action="{{ $locale === 'en' ? route('locale.home', ['locale' => 'en']) : route('home') }}" method="GET">
         <select name="city" required>
             <option value="">{{ __('messages.select_city') }}</option>
             @foreach($cities as $slug => $name)
@@ -63,6 +63,8 @@
         </select>
         <button type="submit">{{ __('messages.show') }}</button>
     </form>
+    <button type="button" class="copy-btn" id="locate" hidden>{{ __('messages.use_my_location') }}</button>
+    <p id="locateStatus" role="status" style="color: #5c706e; margin-top: 0.5rem;"></p>
 </div>
 
 @if(!empty($weeklyTimes))
@@ -154,10 +156,54 @@
     
     update();
     setInterval(update, 1000);
-    
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(function(){}, function(){}, { timeout: 5000 });
+})();
+
+(function() {
+    if (!navigator.geolocation) return;
+
+    const points = @json($cityPoints);
+    const currentCity = @json($normalizedCity);
+    const maxDistance = @json($maxDistance);
+    const button = document.getElementById('locate');
+    const status = document.getElementById('locateStatus');
+
+    // Konum tarayıcıdan çıkmaz; yalnızca bulunan il sunucuya gider.
+    function nearestCity(lat, lng) {
+        let nearest = null;
+        let shortest = maxDistance;
+        for (const [city, cityPoints] of Object.entries(points)) {
+            for (const [pLat, pLng] of cityPoints) {
+                const x = (pLng - lng) * Math.cos((pLat + lat) / 2 * Math.PI / 180);
+                const distance = 111.2 * Math.hypot(x, pLat - lat);
+                if (distance < shortest) {
+                    shortest = distance;
+                    nearest = city;
+                }
+            }
+        }
+        return nearest;
     }
+
+    function locate(silent) {
+        if (!silent) status.textContent = @json(__('messages.locating'));
+        navigator.geolocation.getCurrentPosition(function(position) {
+            const city = nearestCity(position.coords.latitude, position.coords.longitude);
+            if (!city) {
+                status.textContent = silent ? '' : @json(__('messages.location_outside'));
+            } else if (silent && city === currentCity) {
+                status.textContent = '';
+            } else {
+                window.location.replace(window.location.pathname + '?city=' + city);
+            }
+        }, function() {
+            if (!silent) status.textContent = @json(__('messages.location_failed'));
+        }, { timeout: 10000, maximumAge: 600000 });
+    }
+
+    button.hidden = false;
+    button.addEventListener('click', function() { locate(false); });
+
+    if (@json($autoLocate)) locate(true);
 })();
 </script>
 @endpush

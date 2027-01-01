@@ -2,18 +2,15 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_home_page_still_loads_when_every_api_is_down(): void
     {
-        $response = $this->get('/');
+        Http::fake(['*' => Http::response('', 500)]);
 
-        $response->assertStatus(200);
+        $this->get('/')->assertStatus(200);
     }
 }

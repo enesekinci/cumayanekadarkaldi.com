@@ -7,8 +7,8 @@ Kullanıcının konumuna göre cuma namazı saatini (Dhuhr) gösteren, SEO odakl
 - **Framework:** Laravel 13 (PHP 8.3)
 - **DB:** SQLite (cache + migrations)
 - **Rendering:** Blade SSR (minimal JS)
-- **API:** AlAdhan API (method 13 = Diyanet)
-- **Cache:** Laravel Cache (24 saat TTL)
+- **API:** Diyanet vakitleri: ezanvakti.imsakiyem.com, yedek ezanvakti.emushaf.net
+- **Cache:** Laravel Cache (30 günlük veri)
 - **i18n:** Laravel Localization (TR / EN)
 
 ## Dosya Yapısı
@@ -19,8 +19,9 @@ app/
     Controllers/
       FridayController.php     # Ana controller
   Services/
-    PrayerTimeService.php      # AlAdhan API entegrasyonu + cache + haftalık vakitler
+    PrayerTimeService.php      # Diyanet vakitleri (iki kaynak) + cache
     LocationService.php        # IP bazlı konum tespiti
+    CityLocator.php            # Koordinattan en yakın il
 lang/
   tr/messages.php              # Türkçe metinler
   en/messages.php              # İngilizce metinler
@@ -45,13 +46,15 @@ tests/Feature/FridayTimeTest.php
 | `GET /en/widget/{city}` | Embed widget (EN) |
 
 ## Cache Stratejisi
-- API yanıtları `friday_time_{city}` anahtarıyla 24 saat cache'lenir.
-- Haftalık vakitler `weekly_times_{city}` anahtarıyla cache'lenir.
+- Günler `prayer_days_{city}` anahtarında tarih bazlı saklanır; 10 günden az veri kalınca yenilenir.
+- API hata verirse eldeki günler kullanılır, 5 dakika sonra tekrar denenir. Boş yanıt saklanmaz.
 
 ## Konum Tespiti
-1. Kullanıcı manuel seçim
-2. IP fallback (ip-api.com → ipinfo.io)
-3. Varsayılan: İstanbul
+1. `?city=` seçimi (30 gün `city` çerezinde hatırlanır)
+2. Tarayıcı konumu: en yakın il tarayıcıda hesaplanır, koordinat sunucuya gitmez
+3. Cloudflare konum başlıkları (`CF-Region`, `CF-IPCity`; "Add visitor location headers" açıksa)
+4. `CF-Connecting-IP` ile ipinfo.io → ip-api.com → ipapi.co (sonuç 7 gün cache'lenir)
+5. Varsayılan: İstanbul
 
 ## SEO Özellikleri
 - Şehir bazlı canonical URL'ler

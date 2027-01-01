@@ -2,160 +2,143 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class LocationService
 {
-    private const FALLBACK_CITY = 'Istanbul';
+    public const FALLBACK_CITY = 'istanbul';
 
-    public function detectCity(?string $ip = null): string
+    private const FOUND_TTL = 604800; // 7 gün
+
+    private const FAILED_TTL = 600; // 10 dakika
+
+    private const TIMEOUT = 2;
+
+    public function __construct(
+        private PrayerTimeService $prayerTimeService,
+        private CityLocator $cityLocator,
+    ) {}
+
+    /** Ziyaretçinin ilini (slug) döndürür; bulunamazsa İstanbul. */
+    public function detectCity(): string
     {
-        $ip ??= $this->getClientIp();
+        $city = $this->detectViaCloudflareHeaders();
 
-        if (!$ip || $ip === '127.0.0.1' || $ip === '::1') {
+        if ($city) {
+            return $city;
+        }
+
+        $ip = $this->getClientIp();
+
+        if (! $ip) {
             return self::FALLBACK_CITY;
         }
 
-        // Try multiple providers in order of reliability
+        $cacheKey = 'ip_city_'.hash('sha256', $ip);
+        $cached = Cache::get($cacheKey);
+
+        if (is_string($cached)) {
+            return $cached;
+        }
+
+        $city = $this->lookup($ip);
+        Cache::put($cacheKey, $city ?? self::FALLBACK_CITY, $city ? self::FOUND_TTL : self::FAILED_TTL);
+
+        return $city ?? self::FALLBACK_CITY;
+    }
+
+    /**
+     * Site Cloudflare arkasında: $request->ip() Cloudflare sunucusunun adresidir,
+     * ziyaretçinin gerçek adresi CF-Connecting-IP başlığında gelir.
+     */
+    public function getClientIp(): ?string
+    {
+        foreach ([request()->header('CF-Connecting-IP'), request()->ip()] as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return $ip;
+            }
+        }
+
+        return null;
+    }
+
+    /** Cloudflare'de "Add visitor location headers" açıksa dış servise gerek kalmaz. */
+    private function detectViaCloudflareHeaders(): ?string
+    {
+        $request = request();
+
+        if ($request->header('CF-IPCountry') !== 'TR') {
+            return null;
+        }
+
+        return $this->resolve(
+            [$request->header('CF-Region'), $request->header('CF-IPCity')],
+            $request->header('CF-IPLatitude'),
+            $request->header('CF-IPLongitude'),
+        );
+    }
+
+    private function lookup(string $ip): ?string
+    {
         $providers = [
-            'detectViaIpInfo',
-            'detectViaIpApiCo',
-            'detectViaIpApi',
+            'ipinfo' => ["https://ipinfo.io/{$ip}/json", function (array $r): array {
+                [$lat, $lng] = array_pad(explode(',', $r['loc'] ?? ''), 2, null);
+
+                return [$r['country'] ?? null, [$r['region'] ?? null, $r['city'] ?? null], $lat, $lng];
+            }],
+            'ip-api' => ["http://ip-api.com/json/{$ip}?fields=status,countryCode,regionName,city,lat,lon", fn (array $r): array => [
+                $r['countryCode'] ?? null, [$r['regionName'] ?? null, $r['city'] ?? null], $r['lat'] ?? null, $r['lon'] ?? null,
+            ]],
+            'ipapi.co' => ["https://ipapi.co/{$ip}/json/", fn (array $r): array => [
+                $r['country_code'] ?? null, [$r['region'] ?? null, $r['city'] ?? null], $r['latitude'] ?? null, $r['longitude'] ?? null,
+            ]],
         ];
 
-        foreach ($providers as $provider) {
-            $city = $this->$provider($ip);
-            if ($city) {
-                Log::info('Location detected', ['ip' => $ip, 'city' => $city, 'provider' => $provider]);
+        foreach ($providers as $name => [$url, $parse]) {
+            try {
+                $response = Http::timeout(self::TIMEOUT)->connectTimeout(self::TIMEOUT)->acceptJson()->get($url);
+
+                if (! $response->successful()) {
+                    Log::warning('Location provider failed', ['provider' => $name, 'status' => $response->status()]);
+
+                    continue;
+                }
+
+                [$country, $names, $lat, $lng] = $parse((array) $response->json());
+            } catch (Throwable $e) {
+                Log::warning('Location provider error', ['provider' => $name, 'error' => $e::class]);
+
+                continue;
+            }
+
+            if ($country && $country !== 'TR') {
+                return null; // Yurt dışı: diğer servislere sormanın anlamı yok.
+            }
+
+            if ($country && $city = $this->resolve($names, $lat, $lng)) {
                 return $city;
             }
         }
 
-        Log::warning('All location providers failed', ['ip' => $ip]);
-        return self::FALLBACK_CITY;
-    }
-
-    public function getClientIp(): ?string
-    {
-        $request = request();
-        
-        // Laravel's trusted proxy aware IP detection
-        $ip = $request->ip();
-        
-        // Fallback to manual header inspection for edge cases
-        if (!$ip) {
-            $headers = [
-                'HTTP_X_FORWARDED_FOR',
-                'HTTP_X_FORWARDED',
-                'HTTP_X_CLUSTER_CLIENT_IP',
-                'HTTP_FORWARDED_FOR',
-                'HTTP_FORWARDED',
-                'REMOTE_ADDR',
-            ];
-
-            foreach ($headers as $header) {
-                if (!empty($_SERVER[$header])) {
-                    $ips = explode(',', $_SERVER[$header]);
-                    $candidate = trim($ips[0]);
-                    if (filter_var($candidate, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                        return $candidate;
-                    }
-                }
-            }
-        }
-
-        return $ip;
-    }
-
-    private function detectViaIpInfo(string $ip): ?string
-    {
-        try {
-            $response = Http::timeout(5)
-                ->withHeaders(['Accept' => 'application/json'])
-                ->get("https://ipinfo.io/{$ip}/json")
-                ->json();
-
-            if (($response['country'] ?? '') === 'TR') {
-                $city = $response['city'] ?? null;
-                
-                // ipinfo sometimes returns region for city
-                if (!$city && !empty($response['region'])) {
-                    $city = $response['region'];
-                }
-
-                return $this->normalizeTurkishCity($city);
-            }
-        } catch (\Exception $e) {
-            Log::warning('ipinfo error', ['ip' => $ip, 'error' => $e->getMessage()]);
-        }
-
         return null;
     }
 
-    private function detectViaIpApiCo(string $ip): ?string
+    /** @param list<?string> $names İl adı, sonra ilçe/şehir adı */
+    private function resolve(array $names, mixed $lat, mixed $lng): ?string
     {
-        try {
-            $response = Http::timeout(5)
-                ->get("https://ipapi.co/{$ip}/json/")
-                ->json();
-
-            if (($response['country_code'] ?? '') === 'TR') {
-                return $this->normalizeTurkishCity($response['city'] ?? null);
+        foreach ($names as $name) {
+            if ($name && $this->prayerTimeService->isValidCity($name)) {
+                return $this->prayerTimeService->normalizeCity($name);
             }
-        } catch (\Exception $e) {
-            Log::warning('ipapi.co error', ['ip' => $ip, 'error' => $e->getMessage()]);
+        }
+
+        if (is_numeric($lat) && is_numeric($lng)) {
+            return $this->cityLocator->nearest((float) $lat, (float) $lng);
         }
 
         return null;
-    }
-
-    private function detectViaIpApi(string $ip): ?string
-    {
-        try {
-            $response = Http::timeout(5)
-                ->get("http://ip-api.com/json/{$ip}?fields=status,city,countryCode")
-                ->json();
-
-            if (($response['status'] ?? '') === 'success' && ($response['countryCode'] ?? '') === 'TR') {
-                return $this->normalizeTurkishCity($response['city'] ?? null);
-            }
-        } catch (\Exception $e) {
-            Log::warning('ip-api error', ['ip' => $ip, 'error' => $e->getMessage()]);
-        }
-
-        return null;
-    }
-
-    private function normalizeTurkishCity(?string $city): ?string
-    {
-        if (!$city) {
-            return null;
-        }
-
-        $mapping = [
-            'mersin (icel)' => 'Mersin',
-            'icel' => 'Mersin',
-            'afyon' => 'Afyonkarahisar',
-            'maras' => 'Kahramanmaraş',
-            'kahramanmaras' => 'Kahramanmaraş',
-            'sanliurfa' => 'Şanlıurfa',
-            'urfa' => 'Şanlıurfa',
-            'kocaeli (izmit)' => 'Kocaeli',
-            'izmit' => 'Kocaeli',
-            'adapazari' => 'Sakarya',
-            'sakarya (adapazari)' => 'Sakarya',
-        ];
-
-        $normalized = mb_strtolower(trim($city), 'UTF-8');
-        $normalized = str_replace(['ı', 'ğ', 'ü', 'ş', 'ö', 'ç', 'İ', 'Ğ', 'Ü', 'Ş', 'Ö', 'Ç'], 
-                                  ['i', 'g', 'u', 's', 'o', 'c', 'i', 'g', 'u', 's', 'o', 'c'], 
-                                  $normalized);
-
-        if (isset($mapping[$normalized])) {
-            return $mapping[$normalized];
-        }
-
-        return $city;
     }
 }
