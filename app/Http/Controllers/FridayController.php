@@ -2,33 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\CityLocator;
-use App\Services\LocationService;
 use App\Services\PrayerTimeService;
+use App\Services\VisitorCity;
 use App\Support\IslamicCalendar;
 use App\Support\SitePages;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cookie;
 
 class FridayController extends Controller
 {
     public function __construct(
         private PrayerTimeService $prayerTimeService,
-        private LocationService $locationService,
-        private CityLocator $cityLocator,
+        private VisitorCity $visitorCity,
     ) {}
 
     public function home(Request $request)
     {
-        // Öncelik: seçilen şehir > önceki seçim > IP'den tahmin
-        $selected = $this->validCity($request->query('city'));
-        $remembered = $this->validCity($request->cookie('city'));
-        $city = $selected ?? $remembered ?? $this->locationService->detectCity();
-
-        if ($selected) {
-            Cookie::queue('city', $selected, 60 * 24 * 30);
-        }
+        [$city, $autoLocate] = $this->visitorCity->resolve($request);
 
         $now = Carbon::now('Europe/Istanbul');
         $days = $this->prayerTimeService->getWeeklyTimes($city);
@@ -44,9 +34,8 @@ class FridayController extends Controller
             'holyDay' => IslamicCalendar::nextHolyDay(),
             'days' => $days,
             'cities' => $this->prayerTimeService->getCityMapping(),
-            'autoLocate' => ! $selected && ! $remembered,
-            'cityPoints' => $this->cityLocator->points(),
-            'maxDistance' => CityLocator::MAX_DISTANCE_KM,
+            'autoLocate' => $autoLocate,
+            'pickerAction' => SitePages::home(),
             'alternates' => SitePages::alternates(SitePages::home(...)),
         ]);
     }
@@ -54,12 +43,35 @@ class FridayController extends Controller
     public function city(Request $request)
     {
         [$type, $city] = SitePages::parseCitySlug($request->route('citySlug')) ?? abort(404);
-        $city = $this->validCity($city) ?? abort(404);
+        $city = $this->visitorCity->validCity($city) ?? abort(404);
 
+        return $this->cityView($type, $city, [
+            'cityPage' => true,
+            'alternates' => SitePages::alternates(fn (string $locale) => SitePages::city($type, $city, $locale)),
+        ]);
+    }
+
+    /** Menü sekmeleri: ziyaretçinin kendi ilinin vakitleri, altında bütün iller. */
+    public function hub(Request $request)
+    {
+        $type = $request->route()->defaults['type'];
+        [$city, $autoLocate] = $this->visitorCity->resolve($request);
+        $title = __("messages.hub_{$type}_h1");
+
+        return $this->cityView($type, $city, [
+            'autoLocate' => $autoLocate,
+            'pageTitle' => $title.' | '.__('messages.site_title'),
+            'pageDescription' => __('messages.hub_description', ['title' => $title]),
+            'alternates' => SitePages::alternates(fn (string $locale) => SitePages::hub($type, $locale)),
+        ]);
+    }
+
+    private function cityView(string $type, string $city, array $extra)
+    {
         $days = $this->prayerTimeService->getWeeklyTimes($city);
         $nextFriday = $this->prayerTimeService->getNextFridayDateTime($city);
 
-        $data = [
+        $data = $extra + [
             'type' => $type,
             'city' => $this->prayerTimeService->formatCityName($city),
             'normalizedCity' => $city,
@@ -70,7 +82,7 @@ class FridayController extends Controller
             'cities' => $this->prayerTimeService->getCityMapping(),
             'locale' => app()->getLocale(),
             'isRamadan' => IslamicCalendar::isRamadan(),
-            'alternates' => SitePages::alternates(fn (string $locale) => SitePages::city($type, $city, $locale)),
+            'pickerAction' => SitePages::hub($type),
         ];
 
         if ($type === 'cuma') {
@@ -92,20 +104,9 @@ class FridayController extends Controller
         ]);
     }
 
-    public function hub(Request $request)
-    {
-        $type = $request->route()->defaults['type'];
-
-        return view('hub', [
-            'type' => $type,
-            'cities' => $this->prayerTimeService->getCityMapping(),
-            'alternates' => SitePages::alternates(fn (string $locale) => SitePages::hub($type, $locale)),
-        ]);
-    }
-
     public function apiFridayTime(Request $request)
     {
-        $city = $this->validCity($request->query('city', 'istanbul'));
+        $city = $this->visitorCity->validCity($request->query('city', 'istanbul'));
 
         if (! $city) {
             return response()->json(['error' => 'invalid_city'], 404);
@@ -147,12 +148,5 @@ class FridayController extends Controller
             'nextFriday' => $nextFriday,
             'locale' => app()->getLocale(),
         ]);
-    }
-
-    private function validCity(mixed $city): ?string
-    {
-        return is_string($city) && $this->prayerTimeService->isValidCity($city)
-            ? $this->prayerTimeService->normalizeCity($city)
-            : null;
     }
 }

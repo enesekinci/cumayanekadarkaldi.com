@@ -7,7 +7,8 @@
 <div class="card text-card">
     <h1>Kıble Yönü</h1>
     <p>Kıble açısı, gerçek kuzeyden saat yönüne doğru ölçülür. Türkiye'de kıble, ile göre güneydoğu ile güney-güneybatı arasındadır.</p>
-    <button type="button" class="copy-btn" id="qiblaLocate">📍 Konumuma göre hesapla</button>
+    <p>{{ $city }} için kıble açısı: <strong style="font-size: 1.25rem;">{{ number_format($cityBearing, 1, ',', '') }}°</strong></p>
+    <button type="button" class="copy-btn" id="qiblaLocate">Bulunduğum noktaya göre hesapla</button>
     <p id="qiblaResult" role="status" style="font-size: 1.25rem; font-weight: 600; margin-top: 0.75rem;"></p>
     <p>Telefon pusulası metal eşya, mıknatıslı kılıf ve elektronik cihazlardan etkilenir. Pusulanın gösterdiği manyetik kuzey de gerçek kuzeyden birkaç derece farklıdır. Yakınınızdaki caminin yönüyle karşılaştırın.</p>
 

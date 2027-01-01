@@ -54,6 +54,31 @@ class LocationTest extends TestCase
         $this->withCookie('city', 'van')->get('/')->assertViewHas('normalizedCity', 'van');
     }
 
+    public function test_tabs_share_the_same_city(): void
+    {
+        $this->fakeApis([]);
+        $konya = ['CF-IPCountry' => 'TR', 'CF-Region' => 'Konya'];
+
+        foreach (['/', '/namaz-vakitleri', '/iftar-vakitleri', '/cuma-saatleri', '/kible-yonu', '/en/prayer-times'] as $path) {
+            $this->get($path, $konya)->assertOk()->assertViewHas('normalizedCity', 'konya')->assertViewHas('autoLocate', true);
+            $this->get($path.'?city=van', $konya)->assertCookie('city', 'van')->assertViewHas('normalizedCity', 'van');
+        }
+
+        $this->withCookie('city', 'van')->get('/iftar-vakitleri', $konya)
+            ->assertViewHas('normalizedCity', 'van')->assertViewHas('autoLocate', false)
+            ->assertSee('<link rel="canonical" href="https://cumayanekadarkaldi.com/iftar-vakitleri"', false)
+            ->assertSee('/hakkari-iftar-vakti');
+    }
+
+    public function test_city_page_keeps_its_own_city_across_tabs(): void
+    {
+        $this->fakeApis([]);
+
+        $this->withCookie('city', 'van')->get('/ankara-namaz-vakitleri')
+            ->assertViewHas('normalizedCity', 'ankara')
+            ->assertSee('<a href="/ankara-iftar-vakti" >İftar</a>', false);
+    }
+
     #[DataProvider('places')]
     public function test_nearest_city(float $lat, float $lng, ?string $expected): void
     {

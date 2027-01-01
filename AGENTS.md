@@ -19,6 +19,7 @@ app/
     Controllers/
       FridayController.php     # Ana controller
   Services/
+    VisitorCity.php            # Ziyaretçinin ili: bütün sayfalar buradan alır
     PrayerTimeService.php      # Diyanet vakitleri (iki kaynak) + cache
     LocationService.php        # IP bazlı konum tespiti
     CityLocator.php            # Koordinattan en yakın il
@@ -43,7 +44,7 @@ tests/Feature/FridayTimeTest.php
 | `GET /en/{city}-friday-time` | Şehir sayfası (EN) |
 | `GET /{city}-namaz-vakitleri`, `/en/{city}-prayer-times` | Namaz vakitleri ve geri sayım |
 | `GET /{city}-iftar-vakti`, `/en/{city}-iftar-time` | İftar ve Ramazan imsakiyesi |
-| `GET /namaz-vakitleri`, `/iftar-vakitleri`, `/cuma-saatleri` | İl listeleri |
+| `GET /namaz-vakitleri`, `/iftar-vakitleri`, `/cuma-saatleri` | Ziyaretçinin ilinin vakitleri ve il listesi |
 | `GET /dini-gunler`, `/kible-yonu`, `/rehber/{slug}` | Bilgi sayfaları (yalnızca TR) |
 | `GET /ucretsiz-api` | Genel API belgesi |
 | `GET /api/v1/times?city=&days=`, `/api/v1/cities` | Genel API (dakikada 60 istek, atıf şartlı) |
@@ -60,6 +61,8 @@ tests/Feature/FridayTimeTest.php
 - API hata verirse eldeki günler kullanılır, 5 dakika sonra tekrar denenir. Boş yanıt saklanmaz.
 
 ## Konum Tespiti
+`VisitorCity` ana sayfa, menü sekmeleri (`/namaz-vakitleri`, `/iftar-vakitleri`, `/cuma-saatleri`) ve `/kible-yonu` için ortaktır. Seçici `partials/city-picker` ile üst bölümde durur. İl sayfaları adresteki ili gösterir.
+
 1. `?city=` seçimi (30 gün `city` çerezinde hatırlanır)
 2. Tarayıcı konumu: en yakın il tarayıcıda hesaplanır, koordinat sunucuya gitmez
 3. Cloudflare konum başlıkları (`CF-Region`, `CF-IPCity`; "Add visitor location headers" açıksa)

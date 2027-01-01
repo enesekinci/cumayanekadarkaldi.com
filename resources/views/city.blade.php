@@ -1,12 +1,12 @@
 @extends('layouts.app')
 
-@section('title', $fridayTime 
+@section('title', $pageTitle ?? ($fridayTime 
     ? $city . ' ' . __('messages.friday_prayer_time') . ': ' . $fridayTime . ' | ' . __('messages.site_title')
-    : $city . ' ' . __('messages.friday_prayer_time') . ' | ' . __('messages.site_title'))
+    : $city . ' ' . __('messages.friday_prayer_time') . ' | ' . __('messages.site_title')))
 
-@section('meta_description', $fridayTime 
+@section('meta_description', $pageDescription ?? ($fridayTime 
     ? __('messages.today_friday_time_is', ['city' => $city, 'time' => $fridayTime])
-    : __('messages.friday_prayer_time_for', ['city' => $city]))
+    : __('messages.friday_prayer_time_for', ['city' => $city])))
 
 @push('schema')
 @if($fridayTime && $schemaDate)
@@ -56,18 +56,6 @@
     @else
         <p style="color: #dc2626; margin-top: 1rem;">{{ __('messages.unable_to_fetch') }}</p>
     @endif
-    
-    <form class="city-form" action="{{ app()->getLocale() === 'en' ? url('/en') : url('/') }}" method="GET">
-        <select name="city" required>
-            <option value="">{{ __('messages.select_other_city') }}</option>
-            @foreach($cities as $slug => $name)
-                <option value="{{ $slug }}" {{ $normalizedCity === $slug ? 'selected' : '' }}>
-                    {{ $name }}
-                </option>
-            @endforeach
-        </select>
-        <button type="submit">{{ __('messages.show') }}</button>
-    </form>
 </div>
 
 @include('partials.times-table', ['heading' => __('messages.weekly_prayer_times'), 'rows' => $weeklyTimes])
@@ -91,22 +79,8 @@
 </div>
 
 <div class="card">
-    <h2 style="font-size: 1.25rem; margin-bottom: 1rem;">{{ __('messages.popular_cities') }}</h2>
-    <div class="cities-grid">
-        @php
-        $popular = [
-            'istanbul' => 'İstanbul', 'ankara' => 'Ankara', 'izmir' => 'İzmir', 'bursa' => 'Bursa',
-            'antalya' => 'Antalya', 'konya' => 'Konya', 'adana' => 'Adana', 'gaziantep' => 'Gaziantep',
-            'kocaeli' => 'Kocaeli', 'sakarya' => 'Sakarya', 'trabzon' => 'Trabzon', 'samsun' => 'Samsun',
-            'mersin' => 'Mersin', 'eskisehir' => 'Eskişehir', 'diyarbakir' => 'Diyarbakır'
-        ];
-        @endphp
-        @foreach($popular as $slug => $name)
-            <a href="{{ app()->getLocale() === 'en' ? url('/en/' . $slug . $suffix) : url('/' . $slug . $suffix) }}">
-                {{ $name }}
-            </a>
-        @endforeach
-    </div>
+    <h2 style="font-size: 1.25rem; margin-bottom: 1rem;">{{ __('messages.other_cities') }}</h2>
+    @include('partials.cities')
 </div>
 @endsection
 

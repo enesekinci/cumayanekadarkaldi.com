@@ -196,40 +196,31 @@
             color: #5c706e;
         }
         
-        .city-form {
+        .city-picker {
             display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
             gap: 0.5rem;
-            max-width: 400px;
-            margin: 1.5rem auto 0;
+            margin-top: 1rem;
         }
-        
-        .city-form select {
-            flex: 1;
-            padding: 0.75rem 1rem;
-            border: 2px solid #ccfbf1;
+
+        .city-picker select,
+        .city-picker button {
+            min-height: 2.75rem;
+            padding: 0 1rem;
+            border: 1px solid #99d5cd;
             border-radius: 0.5rem;
-            font-size: 1rem;
             background: white;
-            color: var(--text);
-            cursor: pointer;
-        }
-        
-        .city-form button {
-            padding: 0.75rem 1.5rem;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 0.5rem;
+            color: var(--primary-dark);
             font-size: 1rem;
             font-weight: 600;
             cursor: pointer;
-            transition: background 0.2s;
         }
-        
-        .city-form button:hover {
-            background: var(--primary-dark);
-        }
-        
+
+        .city-picker button { font-size: 0.875rem; }
+        .city-picker-status { color: #5c706e; }
+        .city-picker-status:not(:empty) { margin-top: 0.5rem; }
+
         .cities-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -354,10 +345,14 @@
             <a class="site-name" href="{{ SitePages::home() }}">🕌 {{ __('messages.site_title') }}</a>
             <p>{{ __('messages.site_tagline') }}</p>
             @php
+                // Bir ilin sayfasındayken sekmeler aynı ilde kalır.
+                $tab = fn (string $type) => ($cityPage ?? false)
+                    ? SitePages::city($type, $normalizedCity)
+                    : SitePages::hub($type);
                 $menu = [
-                    SitePages::hub('namaz') => __('messages.menu_namaz'),
-                    SitePages::hub('iftar') => __('messages.menu_iftar'),
-                    SitePages::hub('cuma') => __('messages.menu_cuma'),
+                    $tab('namaz') => __('messages.menu_namaz'),
+                    $tab('iftar') => __('messages.menu_iftar'),
+                    $tab('cuma') => __('messages.menu_cuma'),
                 ];
                 if ($locale === 'tr') {
                     $menu += [
@@ -372,6 +367,9 @@
                     <a href="{{ $path }}" @if('/'.request()->path() === $path) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
             </nav>
+            @isset($pickerAction)
+                @include('partials.city-picker')
+            @endisset
             <div class="lang-switcher">
                 <a href="{{ $seoPaths['tr'] }}" hreflang="tr" class="{{ $locale === 'tr' ? 'active' : '' }}">{{ __('messages.lang_tr') }}</a>
                 <a href="{{ $seoPaths['en'] ?? '/en' }}" hreflang="en" class="{{ $locale === 'en' ? 'active' : '' }}">{{ __('messages.lang_en') }}</a>

@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Services\CityLocator;
 use App\Services\PrayerTimeService;
+use App\Services\VisitorCity;
 use App\Support\IslamicCalendar;
 use App\Support\SitePages;
 use Illuminate\Http\Response;
+use Illuminate\Http\Request;
 
 class InfoController extends Controller
 {
@@ -17,7 +19,7 @@ class InfoController extends Controller
         return view('holy-days', ['days' => IslamicCalendar::holyDays(), 'next' => IslamicCalendar::nextHolyDay()]);
     }
 
-    public function qibla(PrayerTimeService $prayerTimes, CityLocator $locator)
+    public function qibla(Request $request, PrayerTimeService $prayerTimes, CityLocator $locator, VisitorCity $visitorCity)
     {
         $bearings = [];
 
@@ -26,7 +28,18 @@ class InfoController extends Controller
             $bearings[$name] = self::qiblaBearing($lat, $lng);
         }
 
-        return view('qibla', ['bearings' => $bearings, 'kaaba' => self::KAABA]);
+        [$city, $autoLocate] = $visitorCity->resolve($request);
+
+        return view('qibla', [
+            'bearings' => $bearings,
+            'kaaba' => self::KAABA,
+            'city' => $prayerTimes->formatCityName($city),
+            'normalizedCity' => $city,
+            'cityBearing' => self::qiblaBearing(...$locator->points()[$city][0]),
+            'cities' => $prayerTimes->getCityMapping(),
+            'autoLocate' => $autoLocate,
+            'pickerAction' => '/kible-yonu',
+        ]);
     }
 
     /** Gerçek kuzeyden saat yönünde derece */

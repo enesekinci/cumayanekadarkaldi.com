@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', __('messages.iftar_title', ['city' => $city]) . ' | ' . __('messages.site_title'))
-@section('meta_description', $weeklyTimes ? __('messages.iftar_description', ['city' => $city] + $weeklyTimes[0]) : __('messages.iftar_title', ['city' => $city]))
+@section('title', $pageTitle ?? __('messages.iftar_title', ['city' => $city]) . ' | ' . __('messages.site_title'))
+@section('meta_description', $pageDescription ?? ($weeklyTimes ? __('messages.iftar_description', ['city' => $city] + $weeklyTimes[0]) : __('messages.iftar_title', ['city' => $city])))
 
 @section('content')
 <div class="card">

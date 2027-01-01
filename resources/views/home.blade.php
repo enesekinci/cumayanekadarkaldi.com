@@ -1,7 +1,5 @@
 @extends('layouts.app')
 
-@use('App\Support\SitePages')
-
 @section('title', __('messages.home_title') . ' | ' . __('messages.site_title'))
 @section('meta_description', __('messages.home_description'))
 
@@ -22,17 +20,6 @@
     @endif
 
     @include('partials.today', ['day' => $days[0] ?? null])
-
-    <form class="city-form" action="{{ SitePages::home() }}" method="GET">
-        <select name="city" required aria-label="{{ __('messages.select_city') }}">
-            @foreach($cities as $slug => $name)
-                <option value="{{ $slug }}" @selected($normalizedCity === $slug)>{{ $name }}</option>
-            @endforeach
-        </select>
-        <button type="submit">{{ __('messages.show') }}</button>
-    </form>
-    <button type="button" class="copy-btn" id="locate" hidden>{{ __('messages.use_my_location') }}</button>
-    <p id="locateStatus" role="status" style="color: #5c706e; margin-top: 0.5rem;"></p>
 </div>
 
 @if($holyDay && app()->getLocale() === 'tr')
@@ -51,55 +38,3 @@
     @include('partials.cities', ['type' => 'namaz'])
 </div>
 @endsection
-
-@push('scripts')
-<script>
-(function() {
-    if (!navigator.geolocation) return;
-
-    const points = @json($cityPoints);
-    const currentCity = @json($normalizedCity);
-    const maxDistance = @json($maxDistance);
-    const button = document.getElementById('locate');
-    const status = document.getElementById('locateStatus');
-
-    // Konum tarayıcıdan çıkmaz; yalnızca bulunan il sunucuya gider.
-    function nearestCity(lat, lng) {
-        let nearest = null;
-        let shortest = maxDistance;
-        for (const [city, cityPoints] of Object.entries(points)) {
-            for (const [pLat, pLng] of cityPoints) {
-                const x = (pLng - lng) * Math.cos((pLat + lat) / 2 * Math.PI / 180);
-                const distance = 111.2 * Math.hypot(x, pLat - lat);
-                if (distance < shortest) {
-                    shortest = distance;
-                    nearest = city;
-                }
-            }
-        }
-        return nearest;
-    }
-
-    function locate(silent) {
-        if (!silent) status.textContent = @json(__('messages.locating'));
-        navigator.geolocation.getCurrentPosition(function(position) {
-            const city = nearestCity(position.coords.latitude, position.coords.longitude);
-            if (!city) {
-                status.textContent = silent ? '' : @json(__('messages.location_outside'));
-            } else if (silent && city === currentCity) {
-                status.textContent = '';
-            } else {
-                window.location.replace(window.location.pathname + '?city=' + city);
-            }
-        }, function() {
-            if (!silent) status.textContent = @json(__('messages.location_failed'));
-        }, { timeout: 10000, maximumAge: 600000 });
-    }
-
-    button.hidden = false;
-    button.addEventListener('click', function() { locate(false); });
-
-    if (@json($autoLocate)) locate(true);
-})();
-</script>
-@endpush

@@ -58,7 +58,7 @@ class PagesTest extends TestCase
         $pages = [
             ['/istanbul-namaz-vakitleri', 'İstanbul Namaz Vakitleri'], ['/en/istanbul-prayer-times', 'İstanbul Prayer Times'],
             ['/van-iftar-vakti', 'Van Ramazan İmsakiyesi'], ['/en/van-iftar-time', 'Ramadan begins on 8 February 2027'],
-            ['/namaz-vakitleri', 'İllere Göre Namaz Vakitleri'], ['/iftar-vakitleri', 'İmsakiye'], ['/cuma-saatleri', 'Cuma Saatleri'],
+            ['/namaz-vakitleri', 'İllere Göre Namaz Vakitleri'], ['/kible-yonu', 'İstanbul için kıble açısı'], ['/iftar-vakitleri', 'İmsakiye'], ['/cuma-saatleri', 'Cuma Saatleri'],
             ['/en/prayer-times', 'Prayer Times by City'], ['/dini-gunler', 'Berat Kandili'], ['/kible-yonu', 'Kıble Yönü'],
             ['/rehber', 'İbadet Rehberi'], ['/ucretsiz-api', 'Ücretsiz Namaz Vakitleri API'],
         ];
