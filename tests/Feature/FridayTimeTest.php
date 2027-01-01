@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -11,6 +12,9 @@ class FridayTimeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Cuma sabahı: ana sayfa günün bu anında cumayı öne çıkarır.
+        $this->travelTo(Carbon::parse('2027-01-08 10:00', 'Europe/Istanbul'));
 
         Http::fake(['ezanvakti.imsakiyem.com/*' => Http::response($this->imsakiyemDays(now('Europe/Istanbul')->toDateString(), 31))]);
     }
