@@ -47,6 +47,10 @@ class LocationService
         $city = $this->lookup($ip);
         Cache::put($cacheKey, $city ?? self::FALLBACK_CITY, $city ? self::FOUND_TTL : self::FAILED_TTL);
 
+        if (random_int(1, 500) === 1) {
+            app()->terminating(fn () => app(ExpiredCacheCleaner::class)->clean());
+        }
+
         return $city ?? self::FALLBACK_CITY;
     }
 

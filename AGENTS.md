@@ -5,10 +5,10 @@ Kullanıcının iline göre sıradaki vakte, iftara ve cumaya kalan süreyi gös
 
 ## Teknik Stack
 - **Framework:** Laravel 13 (PHP 8.3)
-- **DB:** SQLite (cache + migrations)
+- **DB:** Kullanılmaz; site veritabanı kapalıyken de çalışmalı
 - **Rendering:** Blade SSR (minimal JS)
 - **API:** Diyanet vakitleri: ezanvakti.imsakiyem.com, yedek ezanvakti.emushaf.net
-- **Cache:** Laravel Cache (75 günlük veri)
+- **Cache:** Dosya, yazılamazsa bellek (`CACHE_STORE=failover`, 75 günlük veri); oturum tutulmaz (`SESSION_DRIVER=array`)
 - **i18n:** Laravel Localization (TR / EN)
 
 ## Dosya Yapısı
@@ -23,6 +23,7 @@ app/
     PrayerTimeService.php      # Diyanet vakitleri (iki kaynak) + cache
     LocationService.php        # IP bazlı konum tespiti
     CityLocator.php            # Koordinattan en yakın il
+    ExpiredCacheCleaner.php    # Süresi dolan önbellek dosyalarını siler
 lang/
   tr/messages.php              # Türkçe metinler
   en/messages.php              # İngilizce metinler
@@ -100,4 +101,4 @@ php artisan route:clear
 ## Forge Deployment Notu
 - `APP_URL` domain'e göre ayarlanmalı
 - `php artisan optimize` çalıştırılabilir
-- SQLite dosyası (`database/database.sqlite`) ve `storage/` dizini yazılabilir olmalı
+- `storage/` dizini yazılabilir olmalı
